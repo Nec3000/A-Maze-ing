@@ -6,18 +6,19 @@ Maze = list[list[int]]
 
 
 class MazeGenerator:
-    def __init__(self, width: int, height: int, seed: int,
-                 is_perfect: bool,
+    def __init__(self, width: int, height: int,
+                 seed: int | None, is_perfect: bool,
                  creation: str, search: str,
                  entry: tuple[int, int], exitt: tuple[int, int]) -> None:
         self._width = width
         self._height = height
-        self._seed = seed
+        self._gen: random.Random = random.Random(seed)
         self._entry = entry
         self._exit = exitt
         self._creation_selected = creation
         self._search_selected = search
         self._is_perfect = is_perfect
+        self._pattern = self.__get_42_cells()
         self.__moves: dict[int, tuple[int, int]] = {
             0: (0, -1),
             1: (1, 0),
@@ -31,8 +32,25 @@ class MazeGenerator:
             "dfs": self.__search_dfs
         }
 
+    def __get_42_cells(self) -> set[tuple[int, int]]:
+        pattern = ["f...fff",
+                   "f.....f",
+                   "fff.fff",
+                   "..f.f..",
+                   "..f.fff"]
+        in_pattern = set()
+        p_cols = len(pattern[0])
+        p_rows = len(pattern)
+        ox = (self._width - p_cols) // 2
+        oy = (self._height - p_rows) // 2
+        for j in range(p_cols):
+            for i in range(p_rows):
+                if pattern[i][j] == "f":
+                    in_pattern.add((ox + j, oy + i))
+        return in_pattern
+
     def __is_42(self, n: tuple[int, int]) -> bool:
-        return False
+        return n in self._pattern
 
     def __get_neighbours(self,
                          actual: tuple[int, int],
@@ -59,7 +77,6 @@ class MazeGenerator:
         self._maze[next_cell[0]][next_cell[1]] &= ~(1 << ((b + 2) % 4))
 
     def __gen_dfs(self):
-        gen = random.Random(self._seed)
         stack = [self._entry]
         visited = set()
         while stack:
@@ -67,7 +84,7 @@ class MazeGenerator:
             visited.add(actual)
             neighbours = self.__get_neighbours(actual, visited, 1)
             if neighbours:
-                n = gen.choice(neighbours)
+                n = self._gen.choice(neighbours)
                 if n[0] not in visited:
                     self.__open_wall(actual, n)
                     stack.append(n[0])
@@ -79,7 +96,16 @@ class MazeGenerator:
         for j in range(self._height):
             for i in range(self._width):
                 if self._maze[i][j].bit_count() == 3:
-                    pass
+                    neighbours = self.__get_neighbours((i, j), set(), 1)
+                    dead_ends = [
+                        n for n in neighbours
+                        if self._maze[n[0][0]][n[0][1]].bit_count() == 3
+                    ]
+                    if dead_ends:
+                        chosen = self._gen.choice(dead_ends)
+                    elif neighbours:
+                        chosen = self._gen.choice(neighbours)
+                    self.__open_wall((i, j), chosen)
 
     def __search_dfs(self) -> str:
         directions = {
@@ -116,3 +142,41 @@ class MazeGenerator:
 
     def find_path(self) -> str:
         return self._search[self._search_selected]()
+
+    def __str__(self) -> str:
+        lines: list[str] = []
+        for y in range(self._height):
+            top = ""
+            mid = ""
+            for x in range(self._width):
+                cell = self._maze[x][y]
+                top += "+---" if (cell & 1) else "+   "
+                wall_w = "|" if (cell & 8) else " "
+
+                if (x, y) == self._entry:
+                    body = " E "
+                elif (x, y) == self._exit:
+                    body = " S "
+                elif cell == 0xf:
+                    body = "###"
+                else:
+                    body = "   "
+
+                mid += wall_w + body
+
+            lines.append(top + "+")
+            lines.append(mid + ("|" if (
+                self._maze[self._width - 1][y] & 2) else " "))
+
+        bottom = "".join(
+            "+---" if (self._maze[x][self._height - 1] & 4) else "+   "
+            for x in range(self._width)
+        )
+        lines.append(bottom + "+")
+        return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    mG = MazeGenerator(20, 15, None, True, "dfs", "dfs", (1, 2), (10, 12))
+    mG.gen_maze()
+    print(mG)
