@@ -116,12 +116,3 @@ class MazeGenerator:
 
     def find_path(self) -> str:
         return self._search[self._search_selected]()
-
-
-if __name__ == "__main__":
-    mazeGen = MazeGenerator(
-        10, 20, 42, True, "dfs", "dfs", (1, 2), (5, 7))
-    maze = mazeGen.gen_maze()
-    for linea in maze:
-        print(linea)
-    print(mazeGen.find_path())
