@@ -86,7 +86,7 @@ class MazeGenerator:
             0: "N",
             1: "E",
             2: "S",
-            3: "O"
+            3: "W"
         }
         path: list[str] = []
         stack = [self._entry]
