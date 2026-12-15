@@ -2,7 +2,7 @@ from . import graphic_utils as utils
 
 NORTH = 1
 EAST = 2
-SOUTH = 3
+SOUTH = 4
 WEST = 8
 
 # Colores
@@ -16,8 +16,8 @@ MARGIN = 40
 
 # Cuanto mide cada casila
 def get_grid(screen):
-    rows = len(screen.grid)
-    cols = len(screen.grid[0])
+    cols = len(screen.grid)
+    rows = len(screen.grid[0])
     cell = min((screen.width - 2 * MARGIN) // cols,
             (screen.height - 2 * MARGIN) // rows)
 
@@ -31,11 +31,11 @@ def draw_walls(screen, px, py, cell, value, t):
     if value & NORTH:
         utils.draw_rect(screen, px - h, py - h, cell + t, t, WALL_COLOR)
     if value & EAST:
-        utils.draw_rect(screen, px -h, py + cell, cell + t, t, WALL_COLOR)
+        utils.draw_rect(screen, px + cell - h, py - h, t, cell + t, WALL_COLOR)
     if value & SOUTH:
-        utils.draw_rect(screen, px - h, py - h, t, cell + t, WALL_COLOR)
+        utils.draw_rect(screen, px - h, py + cell - h, cell + t, t, WALL_COLOR)
     if value & WEST:
-        utils.draw_rect(screen, px + cell - h, py - h, t, cell + t, t, WALL_COLOR)
+        utils.draw_rect(screen, px - h, py - h, t, cell + t, WALL_COLOR)
 
 
 # Pintar cuadrado entrada y salida
@@ -53,8 +53,8 @@ def draw_2d(screen):
     cell, ox, oy = get_grid(screen)
     t = max(2, cell // 10)
 
-    for y in range(len(screen.grid)):
-        for x in range(len(screen.grid[0])):
+    for x in range(len(screen.grid)):
+        for y in range(len(screen.grid[0])):
             px = ox + x * cell
             py = oy + y * cell
             value = screen.grid[x][y]
@@ -63,4 +63,4 @@ def draw_2d(screen):
             draw_walls(screen, px, py, cell, value, t)
 
     draw_limit(screen, screen.entry, ENTRY_COLOR)
-    draw_limit(screen, screen.exit_pos, EXIT_COLOR)
+    draw_limit(screen, screen.exit, EXIT_COLOR)
