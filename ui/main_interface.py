@@ -1,17 +1,20 @@
 import os
 from mlx import Mlx # Traemos la lib
+from . import graphic_utils as utils 
 from . import menu # El menu 2D/3D (el punto = "de esta misma carpeta")
+from . import view_2D
+from . import view_3D
 
 # Carpeta assets/ al lado de este archivo, se ejecute desde donde se ejecute
 ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 
 
 # Voy a bindear las teclas para no tener que poner el codigo numérico todo el rato (estándar X11)
-W = 119
-A = 97
-S = 115
-D = 100
-M = 109
+KEY_W = 119
+KEY_A = 97
+KEY_S = 115
+KEY_D = 100
+KEY_M = 109
 SPACE = 32
 TAB = 65289
 ESC = 65307
@@ -22,6 +25,8 @@ class Interface:
         # Ancho y alto en vars para poder cambiarlos
         self.width = width
         self.height = height
+        self.mode = "menu" # Default, al iniciar la app
+        self.hovered_card = None
 
         # Todo lo de la lib ahora funciona con app.x
         self.app = Mlx()
@@ -51,21 +56,64 @@ class Interface:
     def key_pressed(self, key, param):
         if key == ESC:
             self.app.mlx_loop_exit(self.mlx_ptr)
+        elif key == KEY_M:
+            self.mode = "menu"
+            self.render()
         return 0
+    
+    def left_click(self, button, x, y, param):
+        if button == 1 and self.mode == "menu":
+            cards = menu.get_cards(self)
+            x0, y0, w0, h0 = cards[0]  # 2D MODE
+            if x0 <= x <= x0 + w0 and y0 <= y <= y0 + h0:
+                self.mode = "2d"
+                self.render()
+            x1, y1, w1, h1 = cards[1]  # 3D MODE
+            if x1 <= x <= x1 + w1 and y1 <= y <= y1 + h1:
+                self.mode = "3d"
+                self.render()
+        return 0
+
+    # Detectar el movimiento del raton
+    def mouse_move(self, x, y, param):
+        if self.mode != "menu":
+            return 0
+        cards = menu.get_cards(self)
+        new_hover = None
+        for i, (cx, cy, cw, ch) in enumerate(cards):
+            if cx <= x <= cx + cw and cy <= y <= cy + ch:
+                new_hover = i
+                break
+        if new_hover != self.hovered_card:
+            self.hovered_card = new_hover
+            self.render()
+        return 0
+            
 
     # He tenido que poner esta función porque si no era un lío todo. Pinta todo en orden
     def render(self):
-        menu.draw_menu(self)
-        self.app.mlx_put_image_to_window(self.mlx_ptr, self.window, self.image, 0, 0)
-        menu.draw_cards_images(self)
-        menu.draw_menu_text(self)
-        menu.draw_cards_text(self)
-        menu.draw_credits(self)
+        if self.mode == "menu":
+            menu.draw_menu(self)
+            self.app.mlx_put_image_to_window(self.mlx_ptr, self.window, self.image, 0, 0)
+            menu.draw_cards_images(self)
+            menu.draw_menu_text(self)
+            menu.draw_cards_text(self)
+            menu.draw_credits(self)
+        elif self.mode == "2d":
+            view_2D.draw_test_2d(self)
+            self.app.mlx_put_image_to_window(self.mlx_ptr, self.window, self.image, 0, 0)
+            utils.draw_text(self, 20, 20, "VISTA 2D - Pulsa M para volver", 0xFFFFFFFF)
+        elif self.mode == "3d":
+            view_3D.draw_test_3d(self)
+            self.app.mlx_put_image_to_window(self.mlx_ptr, self.window, self.image, 0, 0)
+            utils.draw_text(self, 20, 20, "VISTA 3D - Pulsa M para volver", 0xFFFFFFFF)
     
     def run_interface(self):
         # Mlx funciona por hooks, es decir, el que llama a las funciones es MLX, no nosotros
         self.app.mlx_hook(self.window, 33, 0, self.close_window, None) # Cerrar con la X
         self.app.mlx_key_hook(self.window, self.key_pressed, None) # Registrar teclas (usamos key_hook en vez del general)
+        self.app.mlx_mouse_hook(self.window, self.left_click, None) # Registrar click izquierdo
+        self.app.mlx_hook(self.window, 6, 1 << 6, self.mouse_move, None) # Registrar movimiento del raton
         self.render() # Mostramos la imagen -> Menu -> He cambiado a render()
         self.app.mlx_loop(self.mlx_ptr) # Quedamos a la espera de un event (y evitamos que se cierre de golpe)
         self.app.mlx_destroy_image(self.mlx_ptr, self.image) # Destruimos la imagen antes que la ventana
@@ -74,6 +122,10 @@ class Interface:
                 self.app.mlx_destroy_image(self.mlx_ptr, img)
         self.app.mlx_destroy_window(self.mlx_ptr, self.window) # Cerramos primero la ventana
         self.app.mlx_release(self.mlx_ptr) # Luego la conexión
+
+if __name__ == "__main__":
+    interface = Interface(800, 600) # Si es pequeña cambiamos los valores y la reso de los assets
+    interface.run_interface()
 
 """Funciones de Mlx:
 mlx_key_hook(window, funcion, param) -> Al soltar una tecla

@@ -3,6 +3,7 @@ from . import graphic_utils as utils
 WHITE = 0xFFFFFFFF
 BLACK = 0xFF000000
 CARD_COLOR = 0xFF16213E
+BORDER_COLOR = 0xFFFF00FF
 
 GREEN_NIESTEBAN = 0xFF2A9D8F # Verde azulado
 BLUE_GAGRANAD = 0xFF3A6EA5 # Azul
@@ -22,8 +23,13 @@ gap → hueco entre las dos tarjetas
 # Dibujamos el menu
 def draw_menu(screen):
     utils.draw_rect(screen, 0, 0, screen.width, screen.height, WHITE)
-    for x, y, w, h in get_cards(screen):
+    cards = get_cards(screen)
+
+    for i, (x, y, w, h) in enumerate(cards):
         utils.draw_rect(screen, x, y, w, h, CARD_COLOR)
+        if screen.hovered_card == i:
+            utils.draw_border(screen, x, y, w, h, 6, BORDER_COLOR)
+
 
 # Título principal del menu
 def draw_menu_text(screen):
