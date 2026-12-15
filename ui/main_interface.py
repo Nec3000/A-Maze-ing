@@ -21,10 +21,13 @@ ESC = 65307
 
 
 class Interface:
-    def __init__(self, width, height):
+    def __init__(self, width, height, grid, entry, exit_pos):
         # Ancho y alto en vars para poder cambiarlos
         self.width = width
         self.height = height
+        self.grid = grid
+        self.entry = entry
+        self.exit = exit_pos
         self.mode = "menu" # Default, al iniciar la app
         self.hovered_card = None
 
@@ -100,7 +103,7 @@ class Interface:
             menu.draw_cards_text(self)
             menu.draw_credits(self)
         elif self.mode == "2d":
-            view_2D.draw_test_2d(self)
+            view_2D.draw_2d(self)
             self.app.mlx_put_image_to_window(self.mlx_ptr, self.window, self.image, 0, 0)
             utils.draw_text(self, 20, 20, "VISTA 2D - Pulsa M para volver", 0xFFFFFFFF)
         elif self.mode == "3d":
@@ -124,7 +127,9 @@ class Interface:
         self.app.mlx_release(self.mlx_ptr) # Luego la conexión
 
 if __name__ == "__main__":
-    interface = Interface(800, 600) # Si es pequeña cambiamos los valores y la reso de los assets
+    from maze_creation import MazeGenerator
+    gen = MazeGenerator(20, 15, 42, True, "dfs", "dfs", (0, 0), (19, 14))
+    interface = Interface(800, 600, gen.gen_maze(), (0, 0), (19, 14)) # Si es pequeña cambiamos los valores y la reso de los assets
     interface.run_interface()
 
 """Funciones de Mlx:
