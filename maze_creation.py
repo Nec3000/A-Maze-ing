@@ -1,5 +1,6 @@
 import random
 from typing import Callable
+from collections import deque
 
 
 Maze = list[list[int]]
@@ -24,12 +25,14 @@ class MazeGenerator:
             1: (1, 0),
             2: (0, 1),
             3: (-1, 0)}
-        self._maze: Maze = [[0xf for i in range(height)] for j in range(width)]
+        self._maze: Maze = [[0xf for j in range(height)] for i in range(width)]
         self._creation: dict[str, Callable[[], Maze]] = {
-            "dfs": self.__gen_dfs
+            "dfs": self.__gen_dfs,
+            "prim": self.__gen_prim
         }
         self._search: dict[str, Callable[[], str]] = {
-            "dfs": self.__search_dfs
+            "dfs": self.__search_dfs,
+            "bfs": self.__search_bfs
         }
 
     def __get_42_cells(self) -> set[tuple[int, int]]:
@@ -76,6 +79,26 @@ class MazeGenerator:
         self._maze[actual[0]][actual[1]] &= ~(1 << b)
         self._maze[next_cell[0]][next_cell[1]] &= ~(1 << ((b + 2) % 4))
 
+    def __gen_prim(self) -> Maze:
+        visited: set[tuple[int, int]] = {self._entry}
+        frontier = [
+            (self._entry, n)
+            for n in self.__get_neighbours(self._entry, visited, 1)
+        ]
+
+        while frontier:
+            idx = self._gen.randrange(len(frontier))
+            actual, n = frontier.pop(idx)
+            next_cell = n[0]
+
+            if next_cell not in visited:
+                visited.add(next_cell)
+                self.__open_wall(actual, n)
+                for nb in self.__get_neighbours(next_cell, visited, 1):
+                    frontier.append((next_cell, nb))
+
+        return self._maze
+
     def __gen_dfs(self):
         stack = [self._entry]
         visited = set()
@@ -105,6 +128,8 @@ class MazeGenerator:
                         chosen = self._gen.choice(dead_ends)
                     elif neighbours:
                         chosen = self._gen.choice(neighbours)
+                    else:
+                        continue
                     self.__open_wall((i, j), chosen)
 
     def __search_dfs(self) -> str:
@@ -133,6 +158,24 @@ class MazeGenerator:
                     path.pop()
                 stack.pop()
         return "".join(path)
+
+    def __search_bfs(self) -> str:
+        directions = {
+            0: "N",
+            1: "E",
+            2: "S",
+            3: "W"
+        }
+        queue: deque[tuple[tuple[int, int], str]] = deque([(self._entry, "")])
+        visited: set[tuple[int, int]] = {self._entry}
+        while queue:
+            actual, path = queue.popleft()
+            if actual == self._exit:
+                return path
+            for next_cell, b in self.__get_neighbours(actual, visited, 0):
+                visited.add(next_cell)
+                queue.append((next_cell, path + directions[b]))
+        return ""
 
     def gen_maze(self) -> Maze:
         self._creation[self._creation_selected]()
@@ -176,7 +219,17 @@ class MazeGenerator:
         return "\n".join(lines)
 
 
+def output_maze(MazeGen: MazeGenerator, maze: Maze, solution: str):
+    for j in range(len(maze[0])):
+        for i in range(len(maze)):
+            print("0123456789abcdef"[maze[i][j]], end="")
+        print()
+    print()
+    print(f"{MazeGen._entry[0]}.{MazeGen._entry[1]}")
+    print(f"{MazeGen._exit[0]}.{MazeGen._exit[1]}")
+    print(solution)
+
+
 if __name__ == "__main__":
-    mG = MazeGenerator(20, 15, None, True, "dfs", "dfs", (1, 2), (10, 12))
-    mG.gen_maze()
-    print(mG)
+    mG = MazeGenerator(20, 15, 42, False, "dfs", "dfs", (1, 2), (10, 12))
+    output_maze(mG, mG.gen_maze(), mG.find_path())
