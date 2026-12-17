@@ -66,6 +66,7 @@ class Config(BaseModel):
             raise ValueError(
                 "[ERROR]: Unkown search algorithm"
             )
+        return self
 
 
 def clean_errors(e: ValidationError) -> list[str]:
@@ -80,6 +81,19 @@ def clean_errors(e: ValidationError) -> list[str]:
     return cleaned
 
 
+def parse_coord(value: str) -> tuple[int, int]:
+    try:
+        parts = value.split(",")
+
+        if len(parts) != 2 or not all(p.strip() for p in parts):
+            raise ValueError("Expected format: x,y")
+
+        return tuple(map(int, parts))
+
+    except ValueError:
+        raise ValueError(f"Invalid coordinate: '{value}'. Expected format: x,y")
+
+
 # Falta manejo de errores del fichero en extract line, puede lanzar excepciones
 def parse_config(path) -> Config | None:
     raw = extract_line(path)
@@ -89,8 +103,12 @@ def parse_config(path) -> Config | None:
 
     width = raw["WIDTH"]
     height = raw["HEIGHT"]
-    entry = raw["ENTRY"]
-    exitt = raw["EXIT"]
+    try:
+        entry = parse_coord(raw["ENTRY"])
+        exitt = parse_coord(raw["EXIT"])
+    except ValueError as e:
+        print(e)
+        return None
     perfect = raw["PERFECT"]
     seed = raw["SEED"] if raw.get("SEED") is not None else None
     creation = raw["CREATION"] if raw.get("CREATION") is not None else "dfs"
