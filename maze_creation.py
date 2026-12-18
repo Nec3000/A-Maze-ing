@@ -20,6 +20,12 @@ class MazeGenerator:
         self._search_selected = search
         self._is_perfect = is_perfect
         self._pattern = self.__get_42_cells()
+        if entry in self._pattern:
+            raise ValueError(
+                "Entry cant't be in 42 pattern")
+        if exitt in self._pattern:
+            raise ValueError(
+                "Entry cant't be in 42 pattern")
         self.__moves: dict[int, tuple[int, int]] = {
             0: (0, -1),
             1: (1, 0),
@@ -36,6 +42,9 @@ class MazeGenerator:
         }
 
     def __get_42_cells(self) -> set[tuple[int, int]]:
+        if self._width < 11 or self._height < 9:
+            print("Maze too little for 42 pattern")
+            return set()
         pattern = ["f...fff",
                    "f.....f",
                    "fff.fff",
