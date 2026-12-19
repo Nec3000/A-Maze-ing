@@ -1,5 +1,6 @@
-from pydantic import BaseModel, Field, ValidationError, model_validator
-from typing import Annotated
+from pydantic import (BaseModel, Field, ValidationError, model_validator,
+                      ConfigDict, field_validator, ValidationInfo)
+from typing import Annotated, Any
 
 
 MAX_WIDTH = 200
@@ -16,57 +17,10 @@ def extract_line(path):
             if line == "" or line.startswith("#"):
                 continue
             if "=" not in line:
-                raise ValueError(f"Wrong Line: {line}")
+                raise ValueError(f"Wrong Line: missing '=' {line}")
             key, value = line.split("=", 1)
             raw[key.strip().upper()] = value.strip()
     return raw
-
-
-KEYWORDS = ("WIDTH", "HEIGHT", "ENTRY", "EXIT", "OUTPUT_FILE", "PERFECT")
-
-
-# si quieres probarlo instala pydantic, en el requirements lo tienes
-# si quieres añadir validaciones extra, en validate_config las pones con ifs y raises
-# si quieres añadir alguna atributo de temas o algo un atributo nuevo
-# otra cosa, en la parte grafica mete tu docstring, bueno en todo lo que hagas
-class Config(BaseModel):
-    width: int = Field(ge=2, le=MAX_WIDTH)
-    height: int = Field(ge=2, le=MAX_HEIGHT)
-    entry: tuple[coord, coord]
-    exitt: tuple[coord, coord]
-    perfect: bool = True
-    seed: int | None = None
-    creation: str = "dfs"
-    search: str = "dfs"
-
-    @model_validator(mode="after")
-    def validate_config(self):
-        if self.width < 2 or self.height < 2:
-            raise ValueError(
-                "Too Small")
-        if self.width >= MAX_WIDTH or self.height >= MAX_HEIGHT:
-            raise ValueError(
-                f"[ERROR]: Too Big, Max is {MAX_WIDTH}x{MAX_HEIGHT}")
-        if (not self.entry[0] in range(self.width)
-           or not self.entry[1] in range(self.height)):
-            raise ValueError(
-                "[ERROR]: Entry is out of maze")
-        if (not self.exitt[0] in range(self.width)
-           or not self.exitt[1] in range(self.height)):
-            raise ValueError(
-                "[ERROR]: Exit is out of maze")
-        if self.entry == self.exitt:
-            raise ValueError(
-                "[ERROR]: Entry and Exit cannot be the same square")
-        if self.creation not in ["dfs", "prim"]:
-            raise ValueError(
-                "[ERROR]: Unkown creation algorithm"
-            )
-        if self.search not in ["dfs", "bfs"]:
-            raise ValueError(
-                "[ERROR]: Unkown search algorithm"
-            )
-        return self
 
 
 def clean_errors(e: ValidationError) -> list[str]:
@@ -81,50 +35,67 @@ def clean_errors(e: ValidationError) -> list[str]:
     return cleaned
 
 
-def parse_coord(value: str) -> tuple[int, int]:
-    try:
+class Config(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    WIDTH: int = Field(ge=2, le=MAX_WIDTH)
+    HEIGHT: int = Field(ge=2, le=MAX_HEIGHT)
+    ENTRY: tuple[coord, coord]
+    EXIT: tuple[coord, coord]
+    PERFECT: bool
+    SEED: int | None = None
+    OUTPUT_FILE: str = Field(min_length=1)
+    CREATION: str = "dfs"
+    SEARCH: str = "dfs"
+
+    @field_validator("CREATION", "SEARCH", mode="before")
+    @classmethod
+    def algorithm_validator(cls, value: Any, info: ValidationInfo) -> str:
+        if not isinstance(value, str):
+            raise ValueError(f"{info.field_name} has to be a string")
+        cleaned = value.strip().lower()
+        accepted = (("dfs", "prim") if info.field_name == "CREATION"
+                    else ("dfs", "bfs"))
+        if cleaned not in accepted:
+            options = ", ".join(repr(a) for a in accepted)
+            raise ValueError(
+                f"{info.field_name} must be in {options}, got {value!r}")
+        return cleaned
+
+    @field_validator("SEED", mode="before")
+    @classmethod
+    def SEED_validator(cls, value: Any) -> Any:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @field_validator("ENTRY", "EXIT", mode="before")
+    @classmethod
+    def parse_coord(cls, value: Any) -> tuple[str, str]:
+        if not isinstance(value, str):
+            return value
         parts = value.split(",")
+        if len(parts) != 2:
+            raise ValueError("Invalid coordinate: expected format: x,y")
+        return (parts[0].strip(), parts[1].strip())
 
-        if len(parts) != 2 or not all(p.strip() for p in parts):
-            raise ValueError("Expected format: x,y")
+    @model_validator(mode="after")
+    def validate_maze(self):
+        for name, (x, y) in (("ENTRY", self.ENTRY), ("EXIT", self.EXIT)):
+            if x >= self.WIDTH or y >= self.HEIGHT:
+                raise ValueError(f"{name} is out of maze")
+        if self.ENTRY == self.EXIT:
+            raise ValueError("ENTRY and EXIT cannot be the same square")
+        return self
 
-        return tuple(map(int, parts))
 
-    except ValueError:
-        raise ValueError(f"Invalid coordinate: '{value}'. Expected format: x,y")
-
-
-# Falta manejo de errores del fichero en extract line, puede lanzar excepciones
 def parse_config(path) -> Config | None:
-    raw = extract_line(path)
-    for key in KEYWORDS:
-        if key not in raw:
-            raise ValueError(f"Lacks {key}")
-
-    width = raw["WIDTH"]
-    height = raw["HEIGHT"]
     try:
-        entry = parse_coord(raw["ENTRY"])
-        exitt = parse_coord(raw["EXIT"])
-    except ValueError as e:
-        print(e)
-        return None
-    perfect = raw["PERFECT"]
-    seed = raw["SEED"] if raw.get("SEED") is not None else None
-    creation = raw["CREATION"] if raw.get("CREATION") is not None else "dfs"
-    search = raw["SEARCH"] if raw.get("SEARCH") is not None else "dfs"
-    try:
-        return Config(
-            width=width,
-            height=height,
-            entry=entry,
-            exitt=exitt,
-            perfect=perfect,
-            seed=seed,
-            creation=creation,
-            search=search
-        )
+        raw = extract_line(path)
+        return Config.model_validate(raw)
     except ValidationError as e:
         for error in clean_errors(e):
             print(error)
-        return None
+    except (OSError, ValueError) as e:
+        print(e)
+    return None
