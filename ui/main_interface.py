@@ -4,6 +4,7 @@ from . import graphic_utils as utils
 from . import menu # El menu 2D/3D (el punto = "de esta misma carpeta")
 from . import view_2D
 from . import view_3D
+from . import view_shop
 
 # Carpeta assets/ al lado de este archivo, se ejecute desde donde se ejecute
 ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
@@ -15,19 +16,33 @@ KEY_A = 97
 KEY_S = 115
 KEY_D = 100
 KEY_M = 109
+KEY_P = 112
 SPACE = 32
 TAB = 65289
 ESC = 65307
 
 
 class Interface:
-    def __init__(self, width, height, grid, entry, exit_pos):
+    def __init__(self, width, height, grid, entry, exit_pos, path="",
+                 steps=()):
         # Ancho y alto en vars para poder cambiarlos
         self.width = width
         self.height = height
         self.grid = grid
+        self.steps = list(steps)  # Paredes que quedan por abrir (animación)
+        self.anim_speed = max(1, len(self.steps) // 100)  # ~100 frames
+        if self.steps:  # Empezamos con todo cerrado y lo vamos abriendo
+            self.grid = [[0xF] * len(grid[0]) for _ in grid]
         self.entry = entry
         self.exit = exit_pos
+        self.path = path  # Camino solución: "EESN..."
+        self.show_path = True
+        self.player = [entry[0] + 0.5, entry[1] + 0.5]  # Bola, en casillas
+        self.coins = 0
+        self.owned = {0, 4}  # Índices de view_shop.ITEMS ya comprados
+        self.ball_color = view_shop.ITEMS[0][2]
+        self.trace_color = view_shop.ITEMS[4][2]
+        self.shop_scroll = 0
         self.mode = "menu" # Default, al iniciar la app
         self.hovered_card = None
 
@@ -62,8 +77,36 @@ class Interface:
         elif key == KEY_M:
             self.mode = "menu"
             self.render()
+        elif key == KEY_P:
+            self.show_path = not self.show_path
+            self.render()
         return 0
     
+    # Tecla pulsada (se repite sola si la mantienes): mover bola / scroll
+    def key_down(self, key, param):
+        if self.mode == "3d" and key in view_3D.MOVES:
+            view_3D.move(self, key)
+        elif self.mode == "shop" and key in (KEY_A, KEY_D):
+            view_shop.scroll(self, 115 if key == KEY_D else -115)
+        else:
+            return 0
+        self.render()
+        return 0
+
+    # Bonus: cada vuelta del bucle abre unas cuantas paredes y redibuja
+    def animate(self, param):
+        if self.mode not in ("2d", "3d"):
+            return 0
+        batch = self.steps[:self.anim_speed]
+        self.steps = self.steps[self.anim_speed:]
+        for (x, y), (nx, ny), b in batch:
+            self.grid[x][y] &= ~(1 << b)
+            self.grid[nx][ny] &= ~(1 << ((b + 2) % 4))
+        if not self.steps:  # Terminado: dejamos de llamar a animate
+            self.app.mlx_loop_hook(self.mlx_ptr, None, None)
+        self.render()
+        return 0
+
     def left_click(self, button, x, y, param):
         if button == 1 and self.mode == "menu":
             cards = menu.get_cards(self)
@@ -75,6 +118,16 @@ class Interface:
             if x1 <= x <= x1 + w1 and y1 <= y <= y1 + h1:
                 self.mode = "3d"
                 self.render()
+            bx, by, bw, bh, _ = menu.coins_button(self)  # Botón de monedas
+            if bx <= x <= bx + bw and by <= y <= by + bh:
+                self.mode = "shop"
+                self.render()
+        elif self.mode == "shop":  # 1 = clic, 4 y 5 = rueda del ratón
+            if button == 1:
+                view_shop.click(self, x, y)
+            elif button in (4, 5):
+                view_shop.scroll(self, 115 if button == 5 else -115)
+            self.render()
         return 0
 
     # Detectar el movimiento del raton
@@ -105,18 +158,26 @@ class Interface:
         elif self.mode == "2d":
             view_2D.draw_2d(self)
             self.app.mlx_put_image_to_window(self.mlx_ptr, self.window, self.image, 0, 0)
-            utils.draw_text(self, 20, 20, "VISTA 2D - Pulsa M para volver", 0xFFFFFFFF)
+            utils.draw_text(self, 20, 20, "VISTA 2D - P: camino | M: menu", 0xFFFFFFFF)
         elif self.mode == "3d":
-            view_3D.draw_test_3d(self)
+            view_3D.draw_3d(self)
             self.app.mlx_put_image_to_window(self.mlx_ptr, self.window, self.image, 0, 0)
-            utils.draw_text(self, 20, 20, "VISTA 3D - Pulsa M para volver", 0xFFFFFFFF)
+            utils.draw_text(self, 20, 20, "VISTA 3D - WASD: mover | P: camino"
+                            f" | M: menu | {self.coins} coins", 0xFFFFFFFF)
+        elif self.mode == "shop":
+            view_shop.draw_shop(self)
+            self.app.mlx_put_image_to_window(self.mlx_ptr, self.window, self.image, 0, 0)
+            view_shop.draw_shop_text(self)
     
     def run_interface(self):
         # Mlx funciona por hooks, es decir, el que llama a las funciones es MLX, no nosotros
         self.app.mlx_hook(self.window, 33, 0, self.close_window, None) # Cerrar con la X
         self.app.mlx_key_hook(self.window, self.key_pressed, None) # Registrar teclas (usamos key_hook en vez del general)
+        self.app.mlx_hook(self.window, 2, 1 << 0, self.key_down, None) # Tecla pulsada (3D)
         self.app.mlx_mouse_hook(self.window, self.left_click, None) # Registrar click izquierdo
         self.app.mlx_hook(self.window, 6, 1 << 6, self.mouse_move, None) # Registrar movimiento del raton
+        if self.steps:
+            self.app.mlx_loop_hook(self.mlx_ptr, self.animate, None)  # Animación
         self.render() # Mostramos la imagen -> Menu -> He cambiado a render()
         self.app.mlx_loop(self.mlx_ptr) # Quedamos a la espera de un event (y evitamos que se cierre de golpe)
         self.app.mlx_destroy_image(self.mlx_ptr, self.image) # Destruimos la imagen antes que la ventana
@@ -129,7 +190,9 @@ class Interface:
 if __name__ == "__main__":
     from maze_creation import MazeGenerator
     gen = MazeGenerator(20, 15, 42, True, "dfs", "dfs", (0, 0), (19, 14))
-    interface = Interface(800, 600, gen.gen_maze(), (0, 0), (19, 14)) # Si es pequeña cambiamos los valores y la reso de los assets
+    maze = gen.gen_maze()
+    interface = Interface(800, 600, maze, (0, 0), (19, 14), gen.find_path(),
+                          gen.steps) # Si es pequeña cambiamos los valores y la reso de los assets
     interface.run_interface()
 
 """Funciones de Mlx:

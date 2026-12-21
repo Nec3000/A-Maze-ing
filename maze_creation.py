@@ -32,6 +32,8 @@ class MazeGenerator:
             2: (0, 1),
             3: (-1, 0)}
         self._maze: Maze = [[0xf for j in range(height)] for i in range(width)]
+        # Paredes abiertas, en orden: la interfaz las usa para animar
+        self.steps: list[tuple[tuple[int, int], tuple[int, int], int]] = []
         self._creation: dict[str, Callable[[], Maze]] = {
             "dfs": self.__gen_dfs,
             "prim": self.__gen_prim
@@ -85,6 +87,7 @@ class MazeGenerator:
                     n: tuple[tuple[int, int], int]):
         next_cell = n[0]
         b = n[1]
+        self.steps.append((actual, next_cell, b))
         self._maze[actual[0]][actual[1]] &= ~(1 << b)
         self._maze[next_cell[0]][next_cell[1]] &= ~(1 << ((b + 2) % 4))
 

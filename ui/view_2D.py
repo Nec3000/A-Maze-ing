@@ -10,20 +10,22 @@ BG_COLOR = 0xFF555555
 WALL_COLOR = 0xFFFFA500
 ENTRY_COLOR = 0xFF388E3C
 EXIT_COLOR = 0xFF1976D2
-PATH_COLOR = 0xFF7B1FA2
+PATTERN_42_COLOR = 0xFF7B1FA2
 
 MARGIN = 40
+STEPS = {"N": (0, -1), "E": (1, 0), "S": (0, 1), "W": (-1, 0)}
 
-# Cuanto mide cada casila
-def get_grid(screen):
+
+# Cuanto mide cada casilla y donde empieza el laberinto dentro de "area"
+def get_grid(screen, area):
+    ax, ay, aw, ah = area
     cols = len(screen.grid)
     rows = len(screen.grid[0])
-    cell = min((screen.width - 2 * MARGIN) // cols,
-            (screen.height - 2 * MARGIN) // rows)
-
-    ox = (screen.width - cols * cell) // 2
-    oy = (screen.height - rows * cell) // 2
+    cell = max(2, min(aw // cols, ah // rows))
+    ox = ax + (aw - cols * cell) // 2
+    oy = ay + (ah - rows * cell) // 2
     return cell, ox, oy
+
 
 # Pintar cada pared
 def draw_walls(screen, px, py, cell, value, t):
@@ -38,29 +40,47 @@ def draw_walls(screen, px, py, cell, value, t):
         utils.draw_rect(screen, px - h, py - h, t, cell + t, WALL_COLOR)
 
 
-# Pintar cuadrado entrada y salida
-def draw_limit(screen, pos, color):
-    cell, ox, oy = get_grid(screen)
-    x, y = pos 
+# Cuadrado centrado en una casilla (entrada, salida, camino, bola)
+def draw_limit(screen, pos, color, cell, ox, oy):
+    x, y = pos
     pad = cell // 4
-    utils.draw_rect(screen,ox + x * cell + pad, oy + y * cell + pad,
+    utils.draw_rect(screen, int(ox + x * cell) + pad, int(oy + y * cell) + pad,
                     cell - 2 * pad, cell - 2 * pad, color)
 
 
-# Lee screen.grid[x][y]
-def draw_2d(screen):
-    utils.draw_rect(screen, 0, 0, screen.width, screen.height, BG_COLOR)
-    cell, ox, oy = get_grid(screen)
-    t = max(2, cell // 10)
+# Convierte "EESN..." en la lista de casillas por las que pasa
+def path_cells(screen):
+    x, y = screen.entry
+    cells = []
+    for letter in screen.path:
+        dx, dy = STEPS[letter]
+        x += dx
+        y += dy
+        cells.append((x, y))
+    return cells
+
+
+# Lee screen.grid[x][y]. Sin area -> pantalla entera; con area -> minimapa
+def draw_2d(screen, area=None):
+    full = (0, 0, screen.width, screen.height)
+    utils.draw_rect(screen, *(area or full), BG_COLOR)
+    area = area or (MARGIN, MARGIN, screen.width - 2 * MARGIN,
+                    screen.height - 2 * MARGIN)
+    cell, ox, oy = get_grid(screen, area)
+    t = max(1, cell // 10)
 
     for x in range(len(screen.grid)):
         for y in range(len(screen.grid[0])):
             px = ox + x * cell
             py = oy + y * cell
             value = screen.grid[x][y]
-            if value == 0xF:
-                utils.draw_rect(screen, px, py, cell, cell, PATH_COLOR)
+            if value == 0xF and not screen.steps:
+                utils.draw_rect(screen, px, py, cell, cell, PATTERN_42_COLOR)
             draw_walls(screen, px, py, cell, value, t)
 
-    draw_limit(screen, screen.entry, ENTRY_COLOR)
-    draw_limit(screen, screen.exit, EXIT_COLOR)
+    if screen.show_path and not screen.steps:  # Camino al acabar la animación
+        for pos in path_cells(screen):
+            draw_limit(screen, pos, screen.trace_color, cell, ox, oy)
+    draw_limit(screen, screen.entry, ENTRY_COLOR, cell, ox, oy)
+    draw_limit(screen, screen.exit, EXIT_COLOR, cell, ox, oy)
+    return cell, ox, oy

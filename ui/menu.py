@@ -4,21 +4,13 @@ WHITE = 0xFFFFFFFF
 BLACK = 0xFF000000
 CARD_COLOR = 0xFF16213E
 BORDER_COLOR = 0xFFFF00FF
+COIN_COLOR = 0xFFFFD000
 
 GREEN_NIESTEBAN = 0xFF2A9D8F # Verde azulado
 BLUE_GAGRANAD = 0xFF3A6EA5 # Azul
 
 CHAR_WIDTH = 10 # Lo que mide (más o menos) cada letra de mlx_string_put
 
-
-"""Definimos dos medidas:
-
-margin → hueco entre el borde de la ventana y las tarjetas
-gap → hueco entre las dos tarjetas
-
-|←margin→|←── tarjeta ──→|←gap→|←── tarjeta ──→|←margin→|
-|←───────────────────── width ─────────────────────────→|
-"""
 
 # Dibujamos el menu
 def draw_menu(screen):
@@ -29,11 +21,22 @@ def draw_menu(screen):
         utils.draw_rect(screen, x, y, w, h, CARD_COLOR)
         if screen.hovered_card == i:
             utils.draw_border(screen, x, y, w, h, 6, BORDER_COLOR)
+    x, y, w, h, _ = coins_button(screen)
+    utils.draw_rect(screen, x, y, w, h, COIN_COLOR)
 
 
 # Título principal del menu
 def draw_menu_text(screen):
     utils.draw_text(screen, 10, 10, "Choose the Mode:", BLACK)
+    x, y, _, _, text = coins_button(screen)
+    utils.draw_text(screen, x + 10, y + 5, text, BLACK)
+
+
+# Botón de las monedas (arriba a la derecha): al clicarlo se abre la tienda
+def coins_button(screen):
+    text = f"{screen.coins} coins"
+    w = len(text) * CHAR_WIDTH + 20
+    return screen.width - w - 15, 8, w, 26, text
 
 # Dibujamos el texto de las tarjetas
 def draw_cards_text(screen):
@@ -45,7 +48,7 @@ def draw_credits(screen):
     y = screen.height - 30
     x = 20
     parts = [("Made by:", BLACK),
-             ("niesteban", GREEN_NIESTEBAN),
+             ("niesteba", GREEN_NIESTEBAN),
              ("&", BLACK),
              ("gagranad", BLUE_GAGRANAD)]
     for text, color in parts:
