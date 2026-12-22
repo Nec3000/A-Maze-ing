@@ -1,1 +1,14 @@
-Esto lo haces tú
+[project]
+name = "A-Maze-Ing"
+version = 0.1.0
+requires-python = ">=3.10"
+dependencies = [
+    "pydantic>=2.0,<3.0",
+    "mlx"
+]
+
+[tool.uv.sources]
+mlx = { path = "mlx-2.2/mlx-2.2-py3-none-any.whl" }
+
+[tool.poetry]
+package-mode = false
