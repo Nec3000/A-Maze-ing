@@ -190,6 +190,8 @@ class MazeGenerator:
         return ""
 
     def gen_maze(self) -> Maze:
+        self._maze = [[0xf for j in range(self._height)] for i in range(self._width)]
+        self.steps = []
         self._creation[self._creation_selected]()
         if not self._is_perfect:
             self.__clean_dead_ends()

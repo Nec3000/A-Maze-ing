@@ -34,8 +34,9 @@ def main():
         return new_maze
     new_maze = creator(MazeGen)
     maze, path, steps = new_maze()
-    interface = Interface(800, 600, maze, (0, 0), (19, 14), path, steps,
+    interface = Interface(800, 600, maze, MazeGen._entry, MazeGen._exit, path, steps,
                           new_maze)
+    print(MazeGen)
     interface.run_interface()
 
 
