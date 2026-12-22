@@ -215,8 +215,3 @@ Reaching the exit in either the 2D or 3D view awards **50 coins** and resets the
 - [Pydantic Documentation](https://docs.pydantic.dev/)
 - [Python `random` & `collections.deque` Documentation](https://docs.python.org/3/library/)
 - [42 MiniLibX Documentation](https://harm-smits.github.io/42docs/libs/minilibx)
-
-### Use of AI
-AI assistance was used during the project for:
-- Debugging specific logic issues (such as ensuring deterministic seed resets in `gen_maze()` and diagnosing `PERFECT` / dead-end removal behaviour with `maze_analyzer.py`).
-- Reviewing code structure, edge cases, and drafting documentation such as this `README.md`.
