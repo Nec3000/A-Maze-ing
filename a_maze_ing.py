@@ -1,5 +1,5 @@
 import sys
-# from ui.main_interface import Interface
+from ui.main_interface import Interface
 from config_parser import parse_config
 from maze_creation import MazeGenerator
 
@@ -25,10 +25,18 @@ def main():
         print(e)
         exit(1)
 # Esto es pa probar, hay que enlazarlo con lo grafico y tal
-    MazeGen.gen_maze()
-    solution = MazeGen.find_path()
-    print(solution)
-    print(MazeGen)
+
+    def creator(gen_og: MazeGenerator):
+        gen = gen_og
+
+        def new_maze():
+            return gen.gen_maze(), gen.find_path(), gen.steps
+        return new_maze
+    new_maze = creator(MazeGen)
+    maze, path, steps = new_maze()
+    interface = Interface(800, 600, maze, (0, 0), (19, 14), path, steps,
+                          new_maze)
+    interface.run_interface()
 
 
 if __name__ == "__main__":
