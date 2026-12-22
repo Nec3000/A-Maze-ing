@@ -31,6 +31,7 @@ class MazeGenerator:
         """Store the settings; raise ValueError if entry/exit is in the 42."""
         self._width = width
         self._height = height
+        self._seed = seed
         self._gen: random.Random = random.Random(seed)
         self._entry = entry
         self._exit = exitt
@@ -211,6 +212,7 @@ class MazeGenerator:
     def gen_maze(self) -> Maze:
         """Generate a new maze (callable again: it starts from scratch)."""
         self._maze = [[0xf] * self._height for _ in range(self._width)]
+        self._gen = random.Random(self._seed)
         self.steps = []
         self._creation[self._creation_selected]()
         if not self._is_perfect:

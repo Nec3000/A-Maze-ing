@@ -38,6 +38,9 @@ def main() -> None:
     except OSError as e:
         print(f"Error: cannot write {config.OUTPUT_FILE}: {e}")
         sys.exit(1)
+    print(gen)
+    gen.gen_maze()
+    print(gen)
     Interface(800, 600, maze, config.ENTRY, config.EXIT, path, steps,
               new_maze).run_interface()
 
