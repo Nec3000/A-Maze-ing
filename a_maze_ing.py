@@ -1,43 +1,45 @@
+"""Entry point: read the config, generate and save the maze, then show it."""
 import sys
-from ui.main_interface import Interface
+
 from config_parser import parse_config
-from maze_creation import MazeGenerator
+from maze_creation import Maze, MazeGenerator, Step, output_maze
+from ui.main_interface import Interface
 
 
-def main():
-    if len(sys.argv) != 2: 
+def main() -> None:
+    """Run the program; print a clear message and exit 1 on any error."""
+    if len(sys.argv) != 2:
+        print("Usage: python3 a_maze_ing.py <config_file>")
         sys.exit(1)
     config = parse_config(sys.argv[1])
     if config is None:
-        exit(1)
+        sys.exit(1)
     try:
-        MazeGen = MazeGenerator(
-            config.WIDTH,
-            config.HEIGHT,
-            config.SEED,
-            config.PERFECT,
-            config.CREATION,
-            config.SEARCH,
-            config.ENTRY,
-            config.EXIT
-        )
+        gen = MazeGenerator(config.WIDTH, config.HEIGHT, config.SEED,
+                            config.PERFECT, config.CREATION, config.SEARCH,
+                            config.ENTRY, config.EXIT)
     except ValueError as e:
-        print(e)
-        exit(1)
-# Esto es pa probar, hay que enlazarlo con lo grafico y tal
+        print(f"Error: {e}")
+        sys.exit(1)
 
-    def creator(gen_og: MazeGenerator):
-        gen = gen_og
+    def new_maze() -> tuple[Maze, str, list[Step]]:
+        """Generate a maze, write it to OUTPUT_FILE and return it to the UI.
 
-        def new_maze():
-            return gen.gen_maze(), gen.find_path(), gen.steps
-        return new_maze
-    new_maze = creator(MazeGen)
-    maze, path, steps = new_maze()
-    interface = Interface(800, 600, maze, MazeGen._entry, MazeGen._exit, path, steps,
-                          new_maze)
-    print(MazeGen)
-    interface.run_interface()
+        The same generator is reused, so R gives a different maze each time
+        while a fixed SEED still reproduces the whole sequence.
+        """
+        maze = gen.gen_maze()
+        path = gen.find_path()
+        output_maze(maze, config.ENTRY, config.EXIT, path, config.OUTPUT_FILE)
+        return maze, path, list(gen.steps)
+
+    try:
+        maze, path, steps = new_maze()
+    except OSError as e:
+        print(f"Error: cannot write {config.OUTPUT_FILE}: {e}")
+        sys.exit(1)
+    Interface(800, 600, maze, config.ENTRY, config.EXIT, path, steps,
+              new_maze).run_interface()
 
 
 if __name__ == "__main__":

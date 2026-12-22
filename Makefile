@@ -21,8 +21,12 @@ lint:
 	mypy . --warn-return-any --warn-unused-ignores --ignore-missing-imports \
 		--disallow-untyped-defs --check-untyped-defs
 
+build:
+	$(PYTHON) -m build
+	cp dist/mazegen-*.whl .
+
 lint-strict:
 	flake8 .
 	mypy . --strict
 
-.PHONY: install run debug clean lint lint-strict
+.PHONY: install run debug clean lint lint-strict build

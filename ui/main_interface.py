@@ -1,206 +1,202 @@
+"""MLX window of A-Maze-ing: state, input hooks and rendering."""
 import os
-from mlx import Mlx # Traemos la lib
-from . import graphic_utils as utils 
-from . import menu # El menu 2D/3D (el punto = "de esta misma carpeta")
-from . import view_2D
-from . import view_3D
-from . import view_shop
+import time
+from typing import Any, Callable, Optional
 
-# Carpeta assets/ al lado de este archivo, se ejecute desde donde se ejecute
-ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+from mlx import Mlx
 
+from . import graphic_utils as utils
+from . import menu, view_2D, view_3D, view_shop
 
-# Voy a bindear las teclas para no tener que poner el codigo numérico todo el rato (estándar X11)
-KEY_W = 119
-KEY_A = 97
-KEY_S = 115
-KEY_D = 100
-KEY_M = 109
-KEY_P = 112
-KEY_R = 114
-KEY_C = 99
+Grid = list[list[int]]
+Step = tuple[tuple[int, int], tuple[int, int], int]
+Regen = Callable[[], tuple[Grid, str, list[Step]]]
+
+ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "assets")
+KEY_A, KEY_D, KEY_M, KEY_P, KEY_R, KEY_C = 97, 100, 109, 112, 114, 99
+KEY_ESC = 65307
 WALL_COLORS = [0xFFFFA500, 0xFF9FB4D9, 0xFF2EC4B6, 0xFFE63946, 0xFFFFFFFF]
-SPACE = 32
-TAB = 65289
-ESC = 65307
+WHITE = 0xFFFFFFFF
+ANIM_FRAMES = 30   # The generation animation lasts about this many frames
+HELP = "WASD move | P path | R new | C colour | M menu"
+
+
+def inside(x: int, y: int, rect: tuple[int, int, int, int]) -> bool:
+    """Return True if the point (x, y) is inside the rectangle."""
+    rx, ry, rw, rh = rect
+    return rx <= x < rx + rw and ry <= y < ry + rh
 
 
 class Interface:
-    def __init__(self, width, height, grid, entry, exit_pos, path="",
-                 steps=(), regen=None):
-        # Ancho y alto en vars para poder cambiarlos
-        self.width = width
-        self.height = height
-        self.grid = grid
-        self.steps = list(steps)  # Paredes que quedan por abrir (animación)
-        self.anim_speed = max(1, len(self.steps) // 100)  # ~100 frames
-        if self.steps:  # Empezamos con todo cerrado y lo vamos abriendo
-            self.grid = [[0xF] * len(grid[0]) for _ in grid]
-        self.entry = entry
-        self.exit = exit_pos
-        self.path = path  # Camino solución: "EESN..."
-        self.regen = regen  # Función que devuelve (grid, path, steps) nuevos
-        self.wall_color = WALL_COLORS[0]
+    """Window with the menu, the 2D and 3D views and the shop.
+
+    It never generates a maze itself: it receives one, plus an optional
+    ``regen`` function that returns a new (grid, path, steps) when R is
+    pressed. ``grid[x][y]`` holds the 4 wall bits (N=1, E=2, S=4, W=8).
+    """
+
+    def __init__(self, width: int, height: int, grid: Grid,
+                 entry: tuple[int, int], exit_pos: tuple[int, int],
+                 path: str = "", steps: Optional[list[Step]] = None,
+                 regen: Optional[Regen] = None) -> None:
+        """Store the state, open the window and load the card pictures."""
+        self.width, self.height = width, height
+        self.entry, self.exit = entry, exit_pos
+        self.regen = regen
+        self.grid: Grid = grid
+        self.path = path
+        self.steps: list[Step] = []
+        self.anim_speed = 1
+        self.player = [entry[0] + 0.5, entry[1] + 0.5]
+        self.load_maze(grid, path, steps or [])
+        self.mode = "menu"            # "menu", "2d", "3d" or "shop"
+        self.dirty = True             # Something changed: redraw next frame
+        self.hovered_card: Optional[int] = None
         self.show_path = True
-        self.player = [entry[0] + 0.5, entry[1] + 0.5]  # Bola, en casillas
+        self.wall_color = WALL_COLORS[0]
         self.coins = 0
-        self.owned = {0, 4}  # Índices de view_shop.ITEMS ya comprados
+        self.owned = {0, 4}           # Indexes of view_shop.ITEMS bought
         self.ball_color = view_shop.ITEMS[0][2]
         self.trace_color = view_shop.ITEMS[4][2]
         self.shop_scroll = 0
-        self.mode = "menu" # Default, al iniciar la app
-        self.hovered_card = None
 
-        # Todo lo de la lib ahora funciona con app.x
         self.app = Mlx()
-        self.mlx_ptr = self.app.mlx_init() # Conectar pantalla con PC (devuelve un id)
-        self.window = self.app.mlx_new_window(self.mlx_ptr, width, height, "Nic-Gab Maze") # Creamos la window
-        # En vez de usar mxl_pixel_put (que es muy lento), hacemos una imagen
-        self.image = self.app.mlx_new_image(self.mlx_ptr, width, height) # Devuelve id de la imagen
-
-        # Cargamos las imagenes (deben coincidir con el tamaño de las tarjetas)
-        self.card_images = []
-        for name in ["lab_2d.png", "lab_3d.png"]:
-            path = os.path.join(ASSETS_DIR, name)
-            img, w, h = self.app.mlx_png_file_to_image(self.mlx_ptr, path)
+        self.mlx_ptr = self.app.mlx_init()
+        self.window = self.app.mlx_new_window(self.mlx_ptr, width, height,
+                                              "A-Maze-ing")
+        self.image = self.app.mlx_new_image(self.mlx_ptr, width, height)
+        self.data, _, self.line_len, _ = self.app.mlx_get_data_addr(
+            self.image)
+        self.card_images: list[Any] = []
+        for name in ("lab_2d.png", "lab_3d.png"):
+            path_png = os.path.join(ASSETS_DIR, name)
+            img, _, _ = self.app.mlx_png_file_to_image(self.mlx_ptr, path_png)
             if img is None:
-                print(f"Error: no se pudo cargar {path}")
+                print(f"Warning: cannot load {path_png}")
             self.card_images.append(img)
 
-        # Le pedimos acceso
-        self.data, self.bits_per_pixel, self.line_len, self.order = self.app.mlx_get_data_addr(self.image)
-        print(self.bits_per_pixel, self.line_len, self.order) # Debug -> Con 800x600, line_len debería salir 3200 (800 x 4)
+    def load_maze(self, grid: Grid, path: str, steps: list[Step]) -> None:
+        """Show a new maze; with steps, start closed and open it wall by wall.
 
-    # Función para cerrar la window con la x o con el escape
-    def close_window(self, param):
+        ``grid`` must be a fresh table: the animation rebuilds it from
+        ``steps`` on a copy where every wall is closed.
+        """
+        self.path = path
+        self.steps = list(steps)
+        self.anim_speed = max(1, len(self.steps) // ANIM_FRAMES)
+        self.grid = [[0xF] * len(grid[0]) for _ in grid] if steps else grid
+        self.player = [self.entry[0] + 0.5, self.entry[1] + 0.5]
+        self.dirty = True
+
+    def close_window(self, param: Any) -> int:
+        """Window cross: stop the MLX loop."""
         self.app.mlx_loop_exit(self.mlx_ptr)
         return 0
-    
-    def key_pressed(self, key, param):
-        if key == ESC:
+
+    def key_released(self, key: int, param: Any) -> int:
+        """One-shot keys: Esc, M (menu), P (path), C (colour), R (new)."""
+        if key == KEY_ESC:
             self.app.mlx_loop_exit(self.mlx_ptr)
         elif key == KEY_M:
             self.mode = "menu"
-            self.render()
         elif key == KEY_P:
             self.show_path = not self.show_path
-            self.render()
-        elif key == KEY_C:  # Siguiente color de la lista (vuelve al primero)
+        elif key == KEY_C:
             i = WALL_COLORS.index(self.wall_color) + 1
             self.wall_color = WALL_COLORS[i % len(WALL_COLORS)]
-            self.render()
-        elif key == KEY_R and self.regen:  # Laberinto nuevo, con animación
-            grid, self.path, steps = self.regen()
-            self.steps = list(steps)
-            self.grid = [[0xF] * len(grid[0]) for _ in grid]
-            self.player = [self.entry[0] + 0.5, self.entry[1] + 0.5]
-            self.app.mlx_loop_hook(self.mlx_ptr, self.animate, None)
+        elif key == KEY_R and self.regen:
+            self.load_maze(*self.regen())
+        self.dirty = True
         return 0
-    
-    # Tecla pulsada (se repite sola si la mantienes): mover bola / scroll
-    def key_down(self, key, param):
+
+    def key_down(self, key: int, param: Any) -> int:
+        """Held keys (they repeat): move the ball or scroll the shop."""
         if self.mode in ("2d", "3d") and key in view_3D.MOVES:
             view_3D.move(self, key)
         elif self.mode == "shop" and key in (KEY_A, KEY_D):
-            view_shop.scroll(self, 115 if key == KEY_D else -115)
-        else:
-            return 0
-        self.render()
+            step = view_shop.SCROLL_STEP
+            view_shop.scroll(self, step if key == KEY_D else -step)
+        self.dirty = True
         return 0
 
-    # Bonus: cada vuelta del bucle abre unas cuantas paredes y redibuja
-    def animate(self, param):
-        if self.mode not in ("2d", "3d"):
-            return 0
-        batch = self.steps[:self.anim_speed]
-        self.steps = self.steps[self.anim_speed:]
-        for (x, y), (nx, ny), b in batch:
-            self.grid[x][y] &= ~(1 << b)
-            self.grid[nx][ny] &= ~(1 << ((b + 2) % 4))
-        if not self.steps:  # Terminado: dejamos de llamar a animate
-            return 1
-        self.render()
-        return 0
-
-    def left_click(self, button, x, y, param):
-        if button == 1 and self.mode == "menu":
-            cards = menu.get_cards(self)
-            x0, y0, w0, h0 = cards[0]  # 2D MODE
-            if x0 <= x <= x0 + w0 and y0 <= y <= y0 + h0:
-                self.mode = "2d"
-                self.render()
-            x1, y1, w1, h1 = cards[1]  # 3D MODE
-            if x1 <= x <= x1 + w1 and y1 <= y <= y1 + h1:
-                self.mode = "3d"
-                self.render()
-            bx, by, bw, bh, _ = menu.coins_button(self)  # Botón de monedas
-            if bx <= x <= bx + bw and by <= y <= by + bh:
+    def mouse_click(self, button: int, x: int, y: int, param: Any) -> int:
+        """Menu: open a card or the shop. Shop: buy/equip or wheel-scroll."""
+        if self.mode == "menu" and button == 1:
+            for rect, mode in zip(menu.get_cards(self), ("2d", "3d")):
+                if inside(x, y, rect):
+                    self.mode = mode
+            if inside(x, y, menu.coins_button(self)[0]):
                 self.mode = "shop"
-                self.render()
-        elif self.mode == "shop":  # 1 = clic, 4 y 5 = rueda del ratón
+        elif self.mode == "shop":
             if button == 1:
                 view_shop.click(self, x, y)
             elif button in (4, 5):
-                view_shop.scroll(self, 115 if button == 5 else -115)
-            self.render()
+                step = view_shop.SCROLL_STEP
+                view_shop.scroll(self, step if button == 5 else -step)
+        self.dirty = True
         return 0
 
-    # Detectar el movimiento del raton
-    def mouse_move(self, x, y, param):
-        if self.mode != "menu":
-            return 0
-        cards = menu.get_cards(self)
-        new_hover = None
-        for i, (cx, cy, cw, ch) in enumerate(cards):
-            if cx <= x <= cx + cw and cy <= y <= cy + ch:
-                new_hover = i
-                break
-        if new_hover != self.hovered_card:
-            self.hovered_card = new_hover
-            self.render()
-        return 0
-            
-
-    # He tenido que poner esta función porque si no era un lío todo. Pinta todo en orden
-    def render(self):
+    def mouse_move(self, x: int, y: int, param: Any) -> int:
+        """Highlight the card under the mouse (redraw only if it changes)."""
         if self.mode == "menu":
-            menu.draw_menu(self)
-            self.app.mlx_put_image_to_window(self.mlx_ptr, self.window, self.image, 0, 0)
-            menu.draw_cards_images(self)
-            menu.draw_menu_text(self)
-            menu.draw_cards_text(self)
-            menu.draw_credits(self)
-        elif self.mode == "2d":
-            view_2D.draw_2d(self)
-            self.app.mlx_put_image_to_window(self.mlx_ptr, self.window, self.image, 0, 0)
-            utils.draw_text(self, 20, 20, "VISTA 2D - WASD: mover | R: nuevo | C: color"
-                            " | P: camino | M: menu", 0xFFFFFFFF)
-        elif self.mode == "3d":
-            view_3D.draw_3d(self)
-            self.app.mlx_put_image_to_window(self.mlx_ptr, self.window, self.image, 0, 0)
-            utils.draw_text(self, 20, 20, "VISTA 3D - WASD: mover | "
-                            f"{self.coins} coins", 0xFFFFFFFF)
-            utils.draw_text(self, 20, 40, "R: nuevo | C: color | P: camino | "
-                            "M: menu", 0xFFFFFFFF)
+            hover = next((i for i, rect in enumerate(menu.get_cards(self))
+                          if inside(x, y, rect)), None)
+            if hover != self.hovered_card:
+                self.hovered_card = hover
+                self.dirty = True
+        return 0
+
+    def update(self, param: Any) -> int:
+        """Loop hook: advance the animation and redraw only when needed.
+
+        Hooks just set ``dirty``; drawing here once per loop turn means many
+        queued events (held keys) cost a single redraw.
+        """
+        if self.steps and self.mode in ("2d", "3d"):
+            batch = self.steps[:self.anim_speed]
+            self.steps = self.steps[self.anim_speed:]
+            for (x, y), (nx, ny), b in batch:
+                self.grid[x][y] &= ~(1 << b)
+                self.grid[nx][ny] &= ~(1 << ((b + 2) % 4))
+            self.dirty = True
+        if self.dirty:
+            self.dirty = False
+            self.render()
+        else:
+            time.sleep(0.005)   # Nothing to do: do not burn the CPU
+        return 0
+
+    def render(self) -> None:
+        """Draw the current screen: image first, then what goes on top."""
+        draw = {"menu": menu.draw_menu, "2d": view_2D.draw_2d,
+                "3d": view_3D.draw_3d, "shop": view_shop.draw_shop}
+        draw[self.mode](self)
+        self.app.mlx_put_image_to_window(self.mlx_ptr, self.window,
+                                         self.image, 0, 0)
+        if self.mode == "menu":
+            menu.draw_menu_over(self)
         elif self.mode == "shop":
-            view_shop.draw_shop(self)
-            self.app.mlx_put_image_to_window(self.mlx_ptr, self.window, self.image, 0, 0)
             view_shop.draw_shop_text(self)
-    
-    def run_interface(self):
-        # Mlx funciona por hooks, es decir, el que llama a las funciones es MLX, no nosotros
-        self.app.mlx_hook(self.window, 33, 0, self.close_window, None) # Cerrar con la X
-        self.app.mlx_key_hook(self.window, self.key_pressed, None) # Registrar teclas (usamos key_hook en vez del general)
-        self.app.mlx_hook(self.window, 2, 1 << 0, self.key_down, None) # Tecla pulsada (3D)
-        self.app.mlx_mouse_hook(self.window, self.left_click, None) # Registrar click izquierdo
-        self.app.mlx_hook(self.window, 6, 1 << 6, self.mouse_move, None) # Registrar movimiento del raton
-        if self.steps:
-            self.app.mlx_loop_hook(self.mlx_ptr, self.animate, None)  # Animación
-        self.render() # Mostramos la imagen -> Menu -> He cambiado a render()
-        self.app.mlx_loop(self.mlx_ptr) # Quedamos a la espera de un event (y evitamos que se cierre de golpe)
-        self.app.mlx_destroy_image(self.mlx_ptr, self.image) # Destruimos la imagen antes que la ventana
-        for img in self.card_images: # Destruir las imagenes tambien
+        elif self.mode == "2d":
+            utils.draw_text(self, 20, 12, HELP, WHITE)
+        else:
+            utils.draw_text(self, 20, 12, f"{self.coins} coins", WHITE)
+            utils.draw_text(self, 20, self.height - 30, HELP, WHITE)
+
+    def run_interface(self) -> None:
+        """Register the hooks, run the MLX loop and free everything after."""
+        self.app.mlx_hook(self.window, 33, 0, self.close_window, None)
+        self.app.mlx_key_hook(self.window, self.key_released, None)
+        self.app.mlx_hook(self.window, 2, 1 << 0, self.key_down, None)
+        self.app.mlx_mouse_hook(self.window, self.mouse_click, None)
+        self.app.mlx_hook(self.window, 6, 1 << 6, self.mouse_move, None)
+        self.app.mlx_loop_hook(self.mlx_ptr, self.update, None)
+        self.render()
+        self.app.mlx_loop(self.mlx_ptr)
+        self.app.mlx_destroy_image(self.mlx_ptr, self.image)
+        for img in self.card_images:
             if img is not None:
                 self.app.mlx_destroy_image(self.mlx_ptr, img)
-        self.app.mlx_destroy_window(self.mlx_ptr, self.window) # Cerramos primero la ventana
-        self.app.mlx_release(self.mlx_ptr) # Luego la conexión
+        self.app.mlx_destroy_window(self.mlx_ptr, self.window)
+        self.app.mlx_release(self.mlx_ptr)
