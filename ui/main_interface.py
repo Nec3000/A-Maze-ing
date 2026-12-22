@@ -17,6 +17,9 @@ KEY_S = 115
 KEY_D = 100
 KEY_M = 109
 KEY_P = 112
+KEY_R = 114
+KEY_C = 99
+WALL_COLORS = [0xFFFFA500, 0xFF9FB4D9, 0xFF2EC4B6, 0xFFE63946, 0xFFFFFFFF]
 SPACE = 32
 TAB = 65289
 ESC = 65307
@@ -24,7 +27,7 @@ ESC = 65307
 
 class Interface:
     def __init__(self, width, height, grid, entry, exit_pos, path="",
-                 steps=()):
+                 steps=(), regen=None):
         # Ancho y alto en vars para poder cambiarlos
         self.width = width
         self.height = height
@@ -36,6 +39,8 @@ class Interface:
         self.entry = entry
         self.exit = exit_pos
         self.path = path  # Camino solución: "EESN..."
+        self.regen = regen  # Función que devuelve (grid, path, steps) nuevos
+        self.wall_color = WALL_COLORS[0]
         self.show_path = True
         self.player = [entry[0] + 0.5, entry[1] + 0.5]  # Bola, en casillas
         self.coins = 0
@@ -80,11 +85,21 @@ class Interface:
         elif key == KEY_P:
             self.show_path = not self.show_path
             self.render()
+        elif key == KEY_C:  # Siguiente color de la lista (vuelve al primero)
+            i = WALL_COLORS.index(self.wall_color) + 1
+            self.wall_color = WALL_COLORS[i % len(WALL_COLORS)]
+            self.render()
+        elif key == KEY_R and self.regen:  # Laberinto nuevo, con animación
+            grid, self.path, steps = self.regen()
+            self.steps = list(steps)
+            self.grid = [[0xF] * len(grid[0]) for _ in grid]
+            self.player = [self.entry[0] + 0.5, self.entry[1] + 0.5]
+            self.app.mlx_loop_hook(self.mlx_ptr, self.animate, None)
         return 0
     
     # Tecla pulsada (se repite sola si la mantienes): mover bola / scroll
     def key_down(self, key, param):
-        if self.mode == "3d" and key in view_3D.MOVES:
+        if self.mode in ("2d", "3d") and key in view_3D.MOVES:
             view_3D.move(self, key)
         elif self.mode == "shop" and key in (KEY_A, KEY_D):
             view_shop.scroll(self, 115 if key == KEY_D else -115)
@@ -158,12 +173,15 @@ class Interface:
         elif self.mode == "2d":
             view_2D.draw_2d(self)
             self.app.mlx_put_image_to_window(self.mlx_ptr, self.window, self.image, 0, 0)
-            utils.draw_text(self, 20, 20, "VISTA 2D - P: camino | M: menu", 0xFFFFFFFF)
+            utils.draw_text(self, 20, 20, "VISTA 2D - WASD: mover | R: nuevo | C: color"
+                            " | P: camino | M: menu", 0xFFFFFFFF)
         elif self.mode == "3d":
             view_3D.draw_3d(self)
             self.app.mlx_put_image_to_window(self.mlx_ptr, self.window, self.image, 0, 0)
-            utils.draw_text(self, 20, 20, "VISTA 3D - WASD: mover | P: camino"
-                            f" | M: menu | {self.coins} coins", 0xFFFFFFFF)
+            utils.draw_text(self, 20, 20, "VISTA 3D - WASD: mover | "
+                            f"{self.coins} coins", 0xFFFFFFFF)
+            utils.draw_text(self, 20, 40, "R: nuevo | C: color | P: camino | "
+                            "M: menu", 0xFFFFFFFF)
         elif self.mode == "shop":
             view_shop.draw_shop(self)
             self.app.mlx_put_image_to_window(self.mlx_ptr, self.window, self.image, 0, 0)
@@ -189,10 +207,14 @@ class Interface:
 
 if __name__ == "__main__":
     from maze_creation import MazeGenerator
-    gen = MazeGenerator(20, 15, 42, True, "dfs", "dfs", (0, 0), (19, 14))
-    maze = gen.gen_maze()
-    interface = Interface(800, 600, maze, (0, 0), (19, 14), gen.find_path(),
-                          gen.steps) # Si es pequeña cambiamos los valores y la reso de los assets
+
+    def new_maze(seed=None):
+        gen = MazeGenerator(20, 15, seed, True, "dfs", "dfs", (0, 0), (19, 14))
+        return gen.gen_maze(), gen.find_path(), gen.steps
+
+    maze, path, steps = new_maze(42)
+    interface = Interface(800, 600, maze, (0, 0), (19, 14), path, steps,
+                          new_maze) # Si es pequeña cambiamos los valores y la reso de los assets
     interface.run_interface()
 
 """Funciones de Mlx:

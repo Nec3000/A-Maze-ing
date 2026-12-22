@@ -3,7 +3,7 @@ from . import graphic_utils as utils
 from . import view_2D
 
 NORTH, EAST, SOUTH, WEST = 1, 2, 4, 8
-FLOOR, TOP, SIDE = 0xFF2B2B3A, 0xFF9FB4D9, 0xFF3A4E7A
+FLOOR = 0xFF2B2B3A
 ENTRY_COLOR, EXIT_COLOR, SHADOW = 0xFF388E3C, 0xFFE94560, 0xFF15151F
 
 CELL = 80       # Píxeles que mide una casilla en pantalla
@@ -58,8 +58,10 @@ def draw_ball(screen, cx, cy, r, color):
 
 def wall(screen, x0, y0, x1, y1):
     """Pared en relieve: cara frontal oscura y tapa clara WALL_H más arriba."""
-    utils.draw_rect(screen, x0, y0 - WALL_H, x1 - x0, y1 - y0 + WALL_H, SIDE)
-    utils.draw_rect(screen, x0, y0 - WALL_H, x1 - x0, y1 - y0, TOP)
+    side = ((screen.wall_color & 0xFEFEFE) >> 1) | 0xFF000000   # Mitad de luz
+    utils.draw_rect(screen, x0, y0 - WALL_H, x1 - x0, y1 - y0 + WALL_H, side)
+    utils.draw_rect(screen, x0, y0 - WALL_H, x1 - x0, y1 - y0,
+                    screen.wall_color)
 
 
 def draw_3d(screen):
@@ -95,6 +97,4 @@ def draw_3d(screen):
             disc(screen, bx, by, r, SHADOW, TILT)
             draw_ball(screen, bx, by - r, r, screen.ball_color)
     minimap = (screen.width - 190, 10, 180, 135)   # arriba a la derecha
-    cell, ox, oy = view_2D.draw_2d(screen, minimap)
-    view_2D.draw_limit(screen, (px - 0.5, py - 0.5), screen.ball_color,
-                       cell, ox, oy)
+    view_2D.draw_2d(screen, minimap)

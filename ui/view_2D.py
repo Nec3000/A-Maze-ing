@@ -7,7 +7,6 @@ WEST = 8
 
 # Colores
 BG_COLOR = 0xFF555555
-WALL_COLOR = 0xFFFFA500
 ENTRY_COLOR = 0xFF388E3C
 EXIT_COLOR = 0xFF1976D2
 PATTERN_42_COLOR = 0xFF7B1FA2
@@ -31,13 +30,15 @@ def get_grid(screen, area):
 def draw_walls(screen, px, py, cell, value, t):
     h = t // 2
     if value & NORTH:
-        utils.draw_rect(screen, px - h, py - h, cell + t, t, WALL_COLOR)
+        utils.draw_rect(screen, px - h, py - h, cell + t, t, screen.wall_color)
     if value & EAST:
-        utils.draw_rect(screen, px + cell - h, py - h, t, cell + t, WALL_COLOR)
+        utils.draw_rect(screen, px + cell - h, py - h, t, cell + t,
+                        screen.wall_color)
     if value & SOUTH:
-        utils.draw_rect(screen, px - h, py + cell - h, cell + t, t, WALL_COLOR)
+        utils.draw_rect(screen, px - h, py + cell - h, cell + t, t,
+                        screen.wall_color)
     if value & WEST:
-        utils.draw_rect(screen, px - h, py - h, t, cell + t, WALL_COLOR)
+        utils.draw_rect(screen, px - h, py - h, t, cell + t, screen.wall_color)
 
 
 # Cuadrado centrado en una casilla (entrada, salida, camino, bola)
@@ -83,4 +84,6 @@ def draw_2d(screen, area=None):
             draw_limit(screen, pos, screen.trace_color, cell, ox, oy)
     draw_limit(screen, screen.entry, ENTRY_COLOR, cell, ox, oy)
     draw_limit(screen, screen.exit, EXIT_COLOR, cell, ox, oy)
+    x, y = screen.player  # La bola (aquí y en el minimapa del 3D)
+    draw_limit(screen, (x - 0.5, y - 0.5), screen.ball_color, cell, ox, oy)
     return cell, ox, oy

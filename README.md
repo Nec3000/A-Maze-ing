@@ -38,7 +38,9 @@ Every view receives the `Interface` object as its first parameter (`screen`) and
 | Menu | Mouse hover / click | Highlight / open a mode card |
 | Menu | Click on *coins* | Open the shop |
 | 2D / 3D | `P` | Show / hide the shortest path |
-| 3D | `W` `A` `S` `D` | Move the ball (hold to keep moving) |
+| 2D / 3D | `R` | Generate a new maze (with animation) |
+| 2D / 3D | `C` | Change the wall colour |
+| 2D / 3D | `W` `A` `S` `D` | Move the ball (hold to keep moving) |
 | Shop | `A` `D` / mouse wheel | Scroll the cards |
 | Shop | Click on a card | Buy (if you have enough coins) and equip |
 | Any | `M` | Back to the menu |
@@ -46,7 +48,7 @@ Every view receives the `Interface` object as its first parameter (`screen`) and
 
 ### Coins and shop
 
-Reaching the exit in the 3D view gives **50 coins** and sends the ball back to the entry. Coins can be spent in the shop on ball skins (`ball_color`) or path colours (`trace_color`, used in the 2D view, the 3D floor and the minimap).
+Reaching the exit with the ball (2D or 3D view) gives **50 coins** and sends the ball back to the entry. Coins can be spent in the shop on ball skins (`ball_color`) or path colours (`trace_color`, used in the 2D view, the 3D floor and the minimap).
 
 All items are declared in a single list, so adding one is a single line:
 
