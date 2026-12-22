@@ -118,7 +118,7 @@ class Interface:
             self.grid[x][y] &= ~(1 << b)
             self.grid[nx][ny] &= ~(1 << ((b + 2) % 4))
         if not self.steps:  # Terminado: dejamos de llamar a animate
-            self.app.mlx_loop_hook(self.mlx_ptr, None, None)
+            return 1
         self.render()
         return 0
 
@@ -204,53 +204,3 @@ class Interface:
                 self.app.mlx_destroy_image(self.mlx_ptr, img)
         self.app.mlx_destroy_window(self.mlx_ptr, self.window) # Cerramos primero la ventana
         self.app.mlx_release(self.mlx_ptr) # Luego la conexión
-
-if __name__ == "__main__":
-    from maze_creation import MazeGenerator
-
-    def new_maze(seed=None):
-        gen = MazeGenerator(20, 15, seed, True, "dfs", "dfs", (0, 0), (19, 14))
-        return gen.gen_maze(), gen.find_path(), gen.steps
-
-    maze, path, steps = new_maze(42)
-    interface = Interface(800, 600, maze, (0, 0), (19, 14), path, steps,
-                          new_maze) # Si es pequeña cambiamos los valores y la reso de los assets
-    interface.run_interface()
-
-"""Funciones de Mlx:
-mlx_key_hook(window, funcion, param) -> Al soltar una tecla
-mlx_mouse_hook(window, funcion, param) -> Al hacer clic
-mlx_loop_hook(mlx_ptr, funcion, param) -> En cada vuelta del bucle
-
-mlx_hook(window, evento, mascara, funcion, param) -> Aviso general
-
-Para enmascarar:
-
-Evento	                     Número	        Máscara
-Tecla pulsada	               2	         1 << 0
-Tecla soltada	               3	         1 << 1
-Botón del ratón pulsado	       4	         1 << 2
-Botón del ratón soltado	       5	         1 << 3
-Ratón moviéndose	           6	         1 << 6
-Pulsar la X de la ventana	   33	            0
-
-Parámetros que reciben mis funciones:
-
-Evento	                                            Función 
-Teclas (key_hook, eventos 2 y 3)	        def f(self, key, param)
-Clic (mouse_hook, eventos 4 y 5)	        def f(self, button, x, y, param)
-Ratón moviéndose (6)	                    def f(self, x, y, param)
-X de la ventana (33) y loop_hook	        def f(self, param)
-
-Los colores se escriben así: 0xAARRGGBB -> cada par de 00 a FF
-
-Data se organiza linealmente en 1D:
-data:  [fila 0 .................][fila 1 .................][fila 2 ...
-        ↑                         ↑
-        byte 0                    byte 3200 (= line_len)
-
-Para pintar bytes se debe acceder a cada fila con: i = y * self.line_len + x * 4
-
-Con y saltas filas enteras y con 4 bytes.
-"""
-

@@ -5,7 +5,7 @@ from maze_creation import MazeGenerator
 
 
 def main():
-    if len(sys.argv) != 2:
+    if len(sys.argv) != 2: 
         sys.exit(1)
     config = parse_config(sys.argv[1])
     if config is None:
